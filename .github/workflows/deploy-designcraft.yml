@@ -1,0 +1,58 @@
+# Publishes the DesignCraft web build to https://seanth.github.io/designcraft/
+# The build comes from this repo's latest GitHub Release (designcraft-web.zip),
+# so the large .wasm file is never committed to git.
+#
+# Save as .github/workflows/deploy-designcraft.yml on main.
+# Needs Settings > Pages > Source = "GitHub Actions".
+name: Deploy DesignCraft
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (empty: latest release)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}designcraft/
+    steps:
+      - name: Download and unpack the build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -n "$TAG" ]; then
+            gh release download "$TAG" --pattern designcraft-web.zip
+          else
+            gh release download --pattern designcraft-web.zip
+          fi
+          mkdir -p site/designcraft
+          unzip -q designcraft-web.zip -d site/designcraft
+          test -f site/designcraft/index.html || {
+            echo "::error::index.html must be at the top level of designcraft-web.zip"
+            exit 1
+          }
+          ls -l site/designcraft
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+      - id: deployment
+        uses: actions/deploy-pages@v5
